@@ -18,6 +18,11 @@ export const UserProfile = IDL.Record({
   'createdAt' : IDL.Nat,
   'email' : IDL.Text,
 });
+export const FeedbackStats = IDL.Record({
+  'totalFeedback' : IDL.Nat,
+  'helpfulCount' : IDL.Nat,
+  'categoryCorrections' : IDL.Vec(IDL.Tuple(IDL.Text, IDL.Nat)),
+});
 export const AnalysisResult = IDL.Record({
   'content' : IDL.Text,
   'seoTags' : IDL.Vec(IDL.Text),
@@ -28,6 +33,12 @@ export const AnalysisResult = IDL.Record({
   'timestamp' : IDL.Nat,
   'category' : IDL.Text,
   'readTimeMinutes' : IDL.Nat,
+});
+export const FeedbackEntry = IDL.Record({
+  'correctCategory' : IDL.Text,
+  'isHelpful' : IDL.Bool,
+  'analysisTimestamp' : IDL.Nat,
+  'correctedKeywords' : IDL.Vec(IDL.Text),
 });
 
 export const idlService = IDL.Service({
@@ -42,12 +53,14 @@ export const idlService = IDL.Service({
   'getAnalysisCount' : IDL.Func([], [IDL.Nat], ['query']),
   'getCallerUserProfile' : IDL.Func([], [IDL.Opt(UserProfile)], ['query']),
   'getCallerUserRole' : IDL.Func([], [UserRole], ['query']),
+  'getFeedbackStats' : IDL.Func([], [FeedbackStats], ['query']),
   'getHistory' : IDL.Func([], [IDL.Vec(AnalysisResult)], ['query']),
   'getMostConfidentAnalysis' : IDL.Func(
       [],
       [IDL.Opt(AnalysisResult)],
       ['query'],
     ),
+  'getMyFeedback' : IDL.Func([], [IDL.Vec(FeedbackEntry)], ['query']),
   'getUserProfile' : IDL.Func(
       [IDL.Principal],
       [IDL.Opt(UserProfile)],
@@ -65,7 +78,13 @@ export const idlService = IDL.Service({
         IDL.Text,
         IDL.Text,
         IDL.Nat,
+        IDL.Nat,
       ],
+      [],
+      [],
+    ),
+  'submitFeedback' : IDL.Func(
+      [IDL.Nat, IDL.Bool, IDL.Text, IDL.Vec(IDL.Text)],
       [],
       [],
     ),
@@ -84,6 +103,11 @@ export const idlFactory = ({ IDL }) => {
     'createdAt' : IDL.Nat,
     'email' : IDL.Text,
   });
+  const FeedbackStats = IDL.Record({
+    'totalFeedback' : IDL.Nat,
+    'helpfulCount' : IDL.Nat,
+    'categoryCorrections' : IDL.Vec(IDL.Tuple(IDL.Text, IDL.Nat)),
+  });
   const AnalysisResult = IDL.Record({
     'content' : IDL.Text,
     'seoTags' : IDL.Vec(IDL.Text),
@@ -94,6 +118,12 @@ export const idlFactory = ({ IDL }) => {
     'timestamp' : IDL.Nat,
     'category' : IDL.Text,
     'readTimeMinutes' : IDL.Nat,
+  });
+  const FeedbackEntry = IDL.Record({
+    'correctCategory' : IDL.Text,
+    'isHelpful' : IDL.Bool,
+    'analysisTimestamp' : IDL.Nat,
+    'correctedKeywords' : IDL.Vec(IDL.Text),
   });
   
   return IDL.Service({
@@ -108,12 +138,14 @@ export const idlFactory = ({ IDL }) => {
     'getAnalysisCount' : IDL.Func([], [IDL.Nat], ['query']),
     'getCallerUserProfile' : IDL.Func([], [IDL.Opt(UserProfile)], ['query']),
     'getCallerUserRole' : IDL.Func([], [UserRole], ['query']),
+    'getFeedbackStats' : IDL.Func([], [FeedbackStats], ['query']),
     'getHistory' : IDL.Func([], [IDL.Vec(AnalysisResult)], ['query']),
     'getMostConfidentAnalysis' : IDL.Func(
         [],
         [IDL.Opt(AnalysisResult)],
         ['query'],
       ),
+    'getMyFeedback' : IDL.Func([], [IDL.Vec(FeedbackEntry)], ['query']),
     'getUserProfile' : IDL.Func(
         [IDL.Principal],
         [IDL.Opt(UserProfile)],
@@ -131,7 +163,13 @@ export const idlFactory = ({ IDL }) => {
           IDL.Text,
           IDL.Text,
           IDL.Nat,
+          IDL.Nat,
         ],
+        [],
+        [],
+      ),
+    'submitFeedback' : IDL.Func(
+        [IDL.Nat, IDL.Bool, IDL.Text, IDL.Vec(IDL.Text)],
         [],
         [],
       ),

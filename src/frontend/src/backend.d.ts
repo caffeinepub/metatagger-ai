@@ -7,6 +7,11 @@ export interface None {
     __kind__: "None";
 }
 export type Option<T> = Some<T> | None;
+export interface FeedbackStats {
+    totalFeedback: bigint;
+    helpfulCount: bigint;
+    categoryCorrections: Array<[string, bigint]>;
+}
 export interface AnalysisResult {
     content: string;
     seoTags: Array<string>;
@@ -17,6 +22,12 @@ export interface AnalysisResult {
     timestamp: bigint;
     category: string;
     readTimeMinutes: bigint;
+}
+export interface FeedbackEntry {
+    correctCategory: string;
+    isHelpful: boolean;
+    analysisTimestamp: bigint;
+    correctedKeywords: Array<string>;
 }
 export interface UserProfile {
     name: string;
@@ -35,10 +46,13 @@ export interface backendInterface {
     getAnalysisCount(): Promise<bigint>;
     getCallerUserProfile(): Promise<UserProfile | null>;
     getCallerUserRole(): Promise<UserRole>;
+    getFeedbackStats(): Promise<FeedbackStats>;
     getHistory(): Promise<Array<AnalysisResult>>;
     getMostConfidentAnalysis(): Promise<AnalysisResult | null>;
+    getMyFeedback(): Promise<Array<FeedbackEntry>>;
     getUserProfile(user: Principal): Promise<UserProfile | null>;
     isCallerAdmin(): Promise<boolean>;
     saveCallerUserProfile(profile: UserProfile): Promise<void>;
-    submitAnalysis(content: string, seoTags: Array<string>, category: string, keywords: Array<string>, readTimeMinutes: bigint, summary: string, suggestedTitle: string, confidenceScore: bigint): Promise<void>;
+    submitAnalysis(content: string, seoTags: Array<string>, category: string, keywords: Array<string>, readTimeMinutes: bigint, summary: string, suggestedTitle: string, confidenceScore: bigint, timestamp: bigint): Promise<void>;
+    submitFeedback(analysisTimestamp: bigint, isHelpful: boolean, correctCategory: string, correctedKeywords: Array<string>): Promise<void>;
 }

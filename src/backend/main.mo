@@ -29,15 +29,29 @@ actor {
     timestamp : Nat;
   };
 
-  // Persisted Data Structures
+  type FeedbackEntry = {
+    analysisTimestamp : Nat;
+    isHelpful : Bool;
+    correctCategory : Text;
+    correctedKeywords : [Text];
+  };
+
+  type FeedbackStats = {
+    totalFeedback : Nat;
+    helpfulCount : Nat;
+    categoryCorrections : [(Text, Nat)];
+  };
+
+  // Store Data Persistently
   let userProfiles = Map.empty<Principal, UserProfile>();
   let analysisHistory = Map.empty<Principal, [AnalysisResult]>();
+  let feedbackStore = Map.empty<Principal, [FeedbackEntry]>();
 
   // Initialize authentication system state
   let accessControlState = AccessControl.initState();
   include MixinAuthorization(accessControlState);
 
-  // User Profile Management Functions
+  // User Profile Management
   public query ({ caller }) func getCallerUserProfile() : async ?UserProfile {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
       Runtime.trap("Unauthorized: Only users can view profiles");
@@ -59,7 +73,7 @@ actor {
     userProfiles.add(caller, profile);
   };
 
-  // Content Analysis Functions
+  // Content Analysis Workflow
   public shared ({ caller }) func submitAnalysis(
     content : Text,
     seoTags : [Text],
@@ -69,11 +83,11 @@ actor {
     summary : Text,
     suggestedTitle : Text,
     confidenceScore : Nat,
+    timestamp : Nat,
   ) : async () {
-    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
-      Runtime.trap("Unauthorized: You must be logged in to submit content for analysis");
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("You must be logged in to submit content for analysis");
     };
-
     let result : AnalysisResult = {
       content = content;
       seoTags = seoTags;
@@ -83,7 +97,7 @@ actor {
       summary = summary;
       suggestedTitle = suggestedTitle;
       confidenceScore = confidenceScore;
-      timestamp = 0; // In production, use a proper timestamp
+      timestamp;
     };
 
     switch (analysisHistory.get(caller)) {
@@ -97,8 +111,8 @@ actor {
   };
 
   public query ({ caller }) func getHistory() : async [AnalysisResult] {
-    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
-      Runtime.trap("Unauthorized: You must be logged in to retrieve your analysis history");
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("You must be logged in to retrieve your analysis history");
     };
     switch (analysisHistory.get(caller)) {
       case (?history) { history };
@@ -107,7 +121,7 @@ actor {
   };
 
   public shared ({ caller }) func estimateAnalysisConfidence(text : Text) : async Nat {
-    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
       Runtime.trap("Unauthorized: Only authenticated users can analyze content");
     };
     if (text.size() == 0) {
@@ -120,8 +134,8 @@ actor {
   };
 
   public query ({ caller }) func getMostConfidentAnalysis() : async ?AnalysisResult {
-    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
-      Runtime.trap("Unauthorized: You must be logged in to retrieve analysis results");
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("You must be logged in to retrieve analysis results");
     };
 
     switch (analysisHistory.get(caller)) {
@@ -147,8 +161,8 @@ actor {
   };
 
   public query ({ caller }) func getAnalysisCount() : async Nat {
-    if (not AccessControl.hasPermission(accessControlState, caller, #user)) {
-      Runtime.trap("Unauthorized: You must be logged in to retrieve analysis count");
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("You must be logged in to retrieve analysis count");
     };
 
     switch (analysisHistory.get(caller)) {
@@ -157,14 +171,86 @@ actor {
     };
   };
 
-  // Admin function to get all users' analysis counts
   public query ({ caller }) func getAllUsersAnalysisCounts() : async [(Principal, Nat)] {
-    if (not AccessControl.isAdmin(accessControlState, caller)) {
+    if (not (AccessControl.isAdmin(accessControlState, caller))) {
       Runtime.trap("Unauthorized: Only admins can view all users' data");
     };
 
     analysisHistory.entries().map(
       func((principal, history)) { (principal, history.size()) }
     ).toArray();
+  };
+
+  // Feedback System Functions
+  public shared ({ caller }) func submitFeedback(
+    analysisTimestamp : Nat,
+    isHelpful : Bool,
+    correctCategory : Text,
+    correctedKeywords : [Text],
+  ) : async () {
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("You must be logged in to submit feedback");
+    };
+
+    let feedbackEntry : FeedbackEntry = {
+      analysisTimestamp;
+      isHelpful;
+      correctCategory;
+      correctedKeywords;
+    };
+
+    switch (feedbackStore.get(caller)) {
+      case (?entries) {
+        feedbackStore.add(caller, entries.concat([feedbackEntry]));
+      };
+      case (null) {
+        feedbackStore.add(caller, [feedbackEntry]);
+      };
+    };
+  };
+
+  public query ({ caller }) func getFeedbackStats() : async FeedbackStats {
+    if (not (AccessControl.isAdmin(accessControlState, caller))) {
+      Runtime.trap("Unauthorized: Only admins can view system-wide feedback statistics");
+    };
+
+    var totalFeedback = 0;
+    var helpfulCount = 0;
+    let categoryMap = Map.empty<Text, Nat>();
+
+    for ((_, entries) in feedbackStore.entries()) {
+      totalFeedback += entries.size();
+
+      for (feedback in entries.values()) {
+        if (feedback.isHelpful) {
+          helpfulCount += 1;
+        };
+
+        switch (categoryMap.get(feedback.correctCategory)) {
+          case (?count) {
+            categoryMap.add(feedback.correctCategory, count + 1);
+          };
+          case (null) {
+            categoryMap.add(feedback.correctCategory, 1);
+          };
+        };
+      };
+    };
+
+    {
+      totalFeedback;
+      helpfulCount;
+      categoryCorrections = categoryMap.toArray();
+    };
+  };
+
+  public query ({ caller }) func getMyFeedback() : async [FeedbackEntry] {
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("You must be logged in to retrieve your feedback entries");
+    };
+    switch (feedbackStore.get(caller)) {
+      case (?entries) { entries };
+      case (null) { [] };
+    };
   };
 };

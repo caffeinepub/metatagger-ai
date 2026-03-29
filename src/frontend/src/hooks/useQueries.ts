@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AnalysisResult, UserProfile } from "../backend.d";
+import type { AnalysisResult, FeedbackEntry, UserProfile } from "../backend.d";
 import { useActor } from "./useActor";
 
 export function useGetCallerUserProfile() {
@@ -50,6 +50,44 @@ export function useGetHistory() {
   });
 }
 
+export function useGetMyFeedback() {
+  const { actor, isFetching } = useActor();
+
+  return useQuery<FeedbackEntry[]>({
+    queryKey: ["myFeedback"],
+    queryFn: async () => {
+      if (!actor) return [];
+      return actor.getMyFeedback();
+    },
+    enabled: !!actor && !isFetching,
+  });
+}
+
+export function useSubmitFeedback() {
+  const { actor } = useActor();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (params: {
+      analysisTimestamp: bigint;
+      isHelpful: boolean;
+      correctCategory: string;
+      correctedKeywords: string[];
+    }) => {
+      if (!actor) throw new Error("Actor not available");
+      return actor.submitFeedback(
+        params.analysisTimestamp,
+        params.isHelpful,
+        params.correctCategory,
+        params.correctedKeywords,
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["myFeedback"] });
+    },
+  });
+}
+
 export function useSubmitAnalysis() {
   const { actor } = useActor();
   const queryClient = useQueryClient();
@@ -64,6 +102,7 @@ export function useSubmitAnalysis() {
       summary: string;
       suggestedTitle: string;
       confidenceScore: number;
+      timestamp: bigint;
     }) => {
       if (!actor) throw new Error("Actor not available");
       return actor.submitAnalysis(
@@ -75,6 +114,7 @@ export function useSubmitAnalysis() {
         params.summary,
         params.suggestedTitle,
         BigInt(params.confidenceScore),
+        params.timestamp,
       );
     },
     onSuccess: () => {

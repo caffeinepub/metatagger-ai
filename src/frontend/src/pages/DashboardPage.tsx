@@ -1,14 +1,17 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
+  Brain,
   Loader2,
   LogOut,
   Sparkles,
+  TrendingUp,
   User,
   Zap,
 } from "lucide-react";
@@ -18,10 +21,12 @@ import { toast } from "sonner";
 import { useInternetIdentity } from "../hooks/useInternetIdentity";
 import {
   useGetCallerUserProfile,
+  useGetMyFeedback,
   useSaveCallerUserProfile,
   useSubmitAnalysis,
 } from "../hooks/useQueries";
-import { analyzeContent } from "../utils/analyzer";
+import { getModelAccuracy } from "../utils/trainableAnalyzer";
+import { trainedAnalyzeContent } from "../utils/trainableAnalyzer";
 
 export function DashboardPage() {
   const { clear } = useInternetIdentity();
@@ -39,11 +44,15 @@ export function DashboardPage() {
   } = useGetCallerUserProfile();
   const saveProfile = useSaveCallerUserProfile();
   const submitAnalysis = useSubmitAnalysis();
+  const { data: myFeedback = [] } = useGetMyFeedback();
 
   const showProfileSetup = !profileLoading && isFetched && profile === null;
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
   const charCount = content.length;
+
+  const accuracy = getModelAccuracy(myFeedback);
+  const trainingSamples = myFeedback.length;
 
   const handleLogout = async () => {
     await clear();
@@ -84,7 +93,8 @@ export function DashboardPage() {
     }
     try {
       setIsAnalyzing(true);
-      const result = analyzeContent(content);
+      const timestamp = BigInt(Date.now());
+      const result = trainedAnalyzeContent(content, myFeedback);
       await submitAnalysis.mutateAsync({
         content,
         seoTags: result.seoTags,
@@ -94,8 +104,12 @@ export function DashboardPage() {
         summary: result.summary,
         suggestedTitle: result.suggestedTitle,
         confidenceScore: result.confidenceScore,
+        timestamp,
       });
-      navigate({ to: "/results", state: { result, content } } as never);
+      navigate({
+        to: "/results",
+        state: { result, content, timestamp: timestamp.toString() },
+      } as never);
     } catch {
       toast.error("Analysis failed. Please try again.");
     } finally {
@@ -206,41 +220,119 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="bg-card border border-border rounded-2xl p-6 shadow-card">
-            <Label
-              htmlFor="content"
-              className="text-sm font-medium text-foreground mb-3 block"
-            >
-              Blog Content
-            </Label>
-            <Textarea
-              id="content"
-              placeholder="Paste your blog content here..."
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              className="min-h-[320px] bg-secondary/30 border-border resize-none text-sm leading-relaxed font-body"
-              data-ocid="dashboard.textarea"
-            />
-            <div className="flex items-center justify-between mt-4">
-              <span className="text-xs text-muted-foreground">
-                {wordCount} words · {charCount} characters
-              </span>
-              <Button
-                onClick={handleAnalyze}
-                disabled={isAnalyzing || !content.trim()}
-                className="gap-2 px-6"
-                data-ocid="dashboard.submit_button"
+          <div className="grid lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2">
+              <div className="bg-card border border-border rounded-2xl p-6 shadow-card">
+                <Label
+                  htmlFor="content"
+                  className="text-sm font-medium text-foreground mb-3 block"
+                >
+                  Blog Content
+                </Label>
+                <Textarea
+                  id="content"
+                  placeholder="Paste your blog content here..."
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  className="min-h-[280px] bg-secondary/30 border-border resize-none text-sm leading-relaxed font-body"
+                  data-ocid="dashboard.textarea"
+                />
+                <div className="flex items-center justify-between mt-4">
+                  <span className="text-xs text-muted-foreground">
+                    {wordCount} words · {charCount} characters
+                  </span>
+                  <Button
+                    onClick={handleAnalyze}
+                    disabled={isAnalyzing || !content.trim()}
+                    className="gap-2 px-6"
+                    data-ocid="dashboard.submit_button"
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />{" "}
+                        Analyzing...
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="w-4 h-4" /> Analyze Content
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Model Intelligence Panel */}
+            <div className="lg:col-span-1">
+              <motion.div
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.4, delay: 0.15 }}
+                className="bg-card border border-border rounded-2xl p-6 shadow-card h-full"
+                data-ocid="dashboard.panel"
               >
-                {isAnalyzing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> Analyzing...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4" /> Analyze Content
-                  </>
-                )}
-              </Button>
+                <div className="flex items-center gap-2 mb-5">
+                  <div className="w-8 h-8 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center">
+                    <Brain className="w-4 h-4 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground leading-tight">
+                      Model Intelligence
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Self-training status
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-5">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-xs text-muted-foreground">
+                        Training Samples
+                      </span>
+                      <span className="text-sm font-bold text-foreground tabular-nums">
+                        {trainingSamples}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-secondary/60 overflow-hidden">
+                      <motion.div
+                        className="h-full rounded-full bg-primary"
+                        initial={{ width: 0 }}
+                        animate={{
+                          width: `${Math.min(trainingSamples * 5, 100)}%`,
+                        }}
+                        transition={{ duration: 0.8, ease: "easeOut" }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-xs text-muted-foreground">
+                        Model Accuracy
+                      </span>
+                      <span className="text-sm font-bold text-foreground tabular-nums">
+                        {trainingSamples > 0 ? `${accuracy}%` : "—"}
+                      </span>
+                    </div>
+                    <Progress
+                      value={accuracy}
+                      className="h-1.5"
+                      data-ocid="dashboard.panel"
+                    />
+                  </div>
+
+                  <div className="flex items-start gap-2 pt-1">
+                    <TrendingUp className="w-3.5 h-3.5 text-primary mt-0.5 flex-shrink-0" />
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {trainingSamples === 0
+                        ? "Submit feedback on your results to start training the model."
+                        : "The more you correct the model, the smarter it gets."}
+                    </p>
+                  </div>
+                </div>
+              </motion.div>
             </div>
           </div>
 

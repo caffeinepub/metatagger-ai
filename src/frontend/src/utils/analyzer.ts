@@ -8,7 +8,104 @@ export interface AnalysisResult {
   confidenceScore: number;
 }
 
-export function analyzeContent(text: string): AnalysisResult {
+export const categoryKeywords: Record<string, string[]> = {
+  Technology: [
+    "software",
+    "tech",
+    "digital",
+    "code",
+    "programming",
+    "computer",
+    "data",
+    "ai",
+    "machine",
+    "algorithm",
+    "cloud",
+    "api",
+    "app",
+    "web",
+    "developer",
+  ],
+  Business: [
+    "business",
+    "company",
+    "market",
+    "revenue",
+    "profit",
+    "strategy",
+    "customer",
+    "sales",
+    "growth",
+    "startup",
+    "entrepreneur",
+    "investment",
+    "brand",
+  ],
+  Health: [
+    "health",
+    "medical",
+    "doctor",
+    "patient",
+    "disease",
+    "treatment",
+    "wellness",
+    "fitness",
+    "diet",
+    "exercise",
+    "mental",
+    "therapy",
+    "nutrition",
+  ],
+  Education: [
+    "education",
+    "learning",
+    "student",
+    "school",
+    "university",
+    "course",
+    "teacher",
+    "study",
+    "knowledge",
+    "skill",
+    "training",
+    "academic",
+  ],
+  Finance: [
+    "finance",
+    "money",
+    "investment",
+    "stock",
+    "crypto",
+    "bank",
+    "loan",
+    "tax",
+    "budget",
+    "economic",
+    "financial",
+    "trading",
+    "portfolio",
+  ],
+  Lifestyle: [
+    "lifestyle",
+    "fashion",
+    "travel",
+    "food",
+    "home",
+    "family",
+    "relationship",
+    "personal",
+    "hobby",
+    "culture",
+    "art",
+    "music",
+    "entertainment",
+  ],
+};
+
+export function analyzeContent(
+  text: string,
+  customWeights?: Record<string, string[]>,
+): AnalysisResult {
   const words = text
     .trim()
     .split(/\s+/)
@@ -119,104 +216,28 @@ export function analyzeContent(text: string): AnalysisResult {
     .slice(0, 5)
     .map((e) => e[0]);
 
-  const categoryKeywords: Record<string, string[]> = {
-    Technology: [
-      "software",
-      "tech",
-      "digital",
-      "code",
-      "programming",
-      "computer",
-      "data",
-      "ai",
-      "machine",
-      "algorithm",
-      "cloud",
-      "api",
-      "app",
-      "web",
-      "developer",
-    ],
-    Business: [
-      "business",
-      "company",
-      "market",
-      "revenue",
-      "profit",
-      "strategy",
-      "customer",
-      "sales",
-      "growth",
-      "startup",
-      "entrepreneur",
-      "investment",
-      "brand",
-    ],
-    Health: [
-      "health",
-      "medical",
-      "doctor",
-      "patient",
-      "disease",
-      "treatment",
-      "wellness",
-      "fitness",
-      "diet",
-      "exercise",
-      "mental",
-      "therapy",
-      "nutrition",
-    ],
-    Education: [
-      "education",
-      "learning",
-      "student",
-      "school",
-      "university",
-      "course",
-      "teacher",
-      "study",
-      "knowledge",
-      "skill",
-      "training",
-      "academic",
-    ],
-    Finance: [
-      "finance",
-      "money",
-      "investment",
-      "stock",
-      "crypto",
-      "bank",
-      "loan",
-      "tax",
-      "budget",
-      "economic",
-      "financial",
-      "trading",
-      "portfolio",
-    ],
-    Lifestyle: [
-      "lifestyle",
-      "fashion",
-      "travel",
-      "food",
-      "home",
-      "family",
-      "relationship",
-      "personal",
-      "hobby",
-      "culture",
-      "art",
-      "music",
-      "entertainment",
-    ],
-  };
+  // Merge custom weights on top of base category keywords
+  const mergedCategories: Record<string, string[]> = {};
+  for (const [cat, words_] of Object.entries(categoryKeywords)) {
+    mergedCategories[cat] = [...words_];
+  }
+  if (customWeights) {
+    for (const [cat, extraWords] of Object.entries(customWeights)) {
+      if (mergedCategories[cat]) {
+        const existing = new Set(mergedCategories[cat]);
+        for (const w of extraWords) {
+          if (!existing.has(w)) mergedCategories[cat].push(w);
+        }
+      } else {
+        mergedCategories[cat] = [...extraWords];
+      }
+    }
+  }
 
   let bestCategory = "Other";
   let bestScore = 0;
   const textLower = text.toLowerCase();
-  for (const [cat, catWords] of Object.entries(categoryKeywords)) {
+  for (const [cat, catWords] of Object.entries(mergedCategories)) {
     const score = catWords.reduce(
       (sum, w) => sum + (textLower.split(w).length - 1),
       0,
@@ -228,7 +249,7 @@ export function analyzeContent(text: string): AnalysisResult {
   }
 
   const tagBase = [...keywords];
-  const catTags = categoryKeywords[bestCategory] || [];
+  const catTags = mergedCategories[bestCategory] || [];
   for (const t of catTags) {
     if (!tagBase.includes(t) && tagBase.length < 12) tagBase.push(t);
   }

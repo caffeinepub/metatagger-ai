@@ -89,6 +89,11 @@ export class ExternalBlob {
         return this;
     }
 }
+export interface FeedbackStats {
+    totalFeedback: bigint;
+    helpfulCount: bigint;
+    categoryCorrections: Array<[string, bigint]>;
+}
 export interface AnalysisResult {
     content: string;
     seoTags: Array<string>;
@@ -99,6 +104,12 @@ export interface AnalysisResult {
     timestamp: bigint;
     category: string;
     readTimeMinutes: bigint;
+}
+export interface FeedbackEntry {
+    correctCategory: string;
+    isHelpful: boolean;
+    analysisTimestamp: bigint;
+    correctedKeywords: Array<string>;
 }
 export interface UserProfile {
     name: string;
@@ -118,12 +129,15 @@ export interface backendInterface {
     getAnalysisCount(): Promise<bigint>;
     getCallerUserProfile(): Promise<UserProfile | null>;
     getCallerUserRole(): Promise<UserRole>;
+    getFeedbackStats(): Promise<FeedbackStats>;
     getHistory(): Promise<Array<AnalysisResult>>;
     getMostConfidentAnalysis(): Promise<AnalysisResult | null>;
+    getMyFeedback(): Promise<Array<FeedbackEntry>>;
     getUserProfile(user: Principal): Promise<UserProfile | null>;
     isCallerAdmin(): Promise<boolean>;
     saveCallerUserProfile(profile: UserProfile): Promise<void>;
-    submitAnalysis(content: string, seoTags: Array<string>, category: string, keywords: Array<string>, readTimeMinutes: bigint, summary: string, suggestedTitle: string, confidenceScore: bigint): Promise<void>;
+    submitAnalysis(content: string, seoTags: Array<string>, category: string, keywords: Array<string>, readTimeMinutes: bigint, summary: string, suggestedTitle: string, confidenceScore: bigint, timestamp: bigint): Promise<void>;
+    submitFeedback(analysisTimestamp: bigint, isHelpful: boolean, correctCategory: string, correctedKeywords: Array<string>): Promise<void>;
 }
 import type { AnalysisResult as _AnalysisResult, UserProfile as _UserProfile, UserRole as _UserRole } from "./declarations/backend.did.d.ts";
 export class Backend implements backendInterface {
@@ -226,6 +240,20 @@ export class Backend implements backendInterface {
             return from_candid_UserRole_n4(this._uploadFile, this._downloadFile, result);
         }
     }
+    async getFeedbackStats(): Promise<FeedbackStats> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getFeedbackStats();
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getFeedbackStats();
+            return result;
+        }
+    }
     async getHistory(): Promise<Array<AnalysisResult>> {
         if (this.processError) {
             try {
@@ -252,6 +280,20 @@ export class Backend implements backendInterface {
         } else {
             const result = await this.actor.getMostConfidentAnalysis();
             return from_candid_opt_n6(this._uploadFile, this._downloadFile, result);
+        }
+    }
+    async getMyFeedback(): Promise<Array<FeedbackEntry>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getMyFeedback();
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getMyFeedback();
+            return result;
         }
     }
     async getUserProfile(arg0: Principal): Promise<UserProfile | null> {
@@ -296,17 +338,31 @@ export class Backend implements backendInterface {
             return result;
         }
     }
-    async submitAnalysis(arg0: string, arg1: Array<string>, arg2: string, arg3: Array<string>, arg4: bigint, arg5: string, arg6: string, arg7: bigint): Promise<void> {
+    async submitAnalysis(arg0: string, arg1: Array<string>, arg2: string, arg3: Array<string>, arg4: bigint, arg5: string, arg6: string, arg7: bigint, arg8: bigint): Promise<void> {
         if (this.processError) {
             try {
-                const result = await this.actor.submitAnalysis(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+                const result = await this.actor.submitAnalysis(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
                 return result;
             } catch (e) {
                 this.processError(e);
                 throw new Error("unreachable");
             }
         } else {
-            const result = await this.actor.submitAnalysis(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+            const result = await this.actor.submitAnalysis(arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+            return result;
+        }
+    }
+    async submitFeedback(arg0: bigint, arg1: boolean, arg2: string, arg3: Array<string>): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.submitFeedback(arg0, arg1, arg2, arg3);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.submitFeedback(arg0, arg1, arg2, arg3);
             return result;
         }
     }

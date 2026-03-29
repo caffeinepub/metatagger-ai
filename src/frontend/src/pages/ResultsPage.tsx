@@ -1,5 +1,14 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -8,16 +17,34 @@ import {
   ChevronRight,
   Clock,
   FileText,
+  Loader2,
   LogOut,
   Search,
   Sparkles,
   Tag,
+  ThumbsDown,
+  ThumbsUp,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useInternetIdentity } from "../hooks/useInternetIdentity";
-import { useGetCallerUserProfile, useGetHistory } from "../hooks/useQueries";
+import {
+  useGetCallerUserProfile,
+  useGetHistory,
+  useSubmitFeedback,
+} from "../hooks/useQueries";
 import type { AnalysisResult as LocalResult } from "../utils/analyzer";
+
+const CATEGORIES = [
+  "Technology",
+  "Business",
+  "Health",
+  "Education",
+  "Finance",
+  "Lifestyle",
+  "Other",
+];
 
 function ConfidenceRing({ score }: { score: number }) {
   const radius = 45;
@@ -96,12 +123,23 @@ export function ResultsPage() {
   const queryClient = useQueryClient();
   const { data: history } = useGetHistory();
   const { data: profile } = useGetCallerUserProfile();
+  const submitFeedback = useSubmitFeedback();
 
   const state = router.state.location.state as unknown as {
     result: LocalResult;
     content: string;
+    timestamp?: string;
   } | null;
   const result = state?.result;
+  const analysisTimestamp = state?.timestamp
+    ? BigInt(state.timestamp)
+    : BigInt(Date.now());
+
+  // Feedback state
+  const [helpful, setHelpful] = useState<boolean | null>(null);
+  const [correctCategory, setCorrectCategory] = useState("");
+  const [correctedKeywordsRaw, setCorrectedKeywordsRaw] = useState("");
+  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
   useEffect(() => {
     if (!result) navigate({ to: "/dashboard" });
@@ -111,6 +149,30 @@ export function ResultsPage() {
     await clear();
     queryClient.clear();
     navigate({ to: "/" });
+  };
+
+  const handleSubmitFeedback = async () => {
+    if (helpful === null) {
+      toast.error("Please indicate if this analysis was helpful.");
+      return;
+    }
+    try {
+      const correctedKeywords = correctedKeywordsRaw
+        .split(",")
+        .map((k) => k.trim().toLowerCase())
+        .filter((k) => k.length > 0);
+
+      await submitFeedback.mutateAsync({
+        analysisTimestamp,
+        isHelpful: helpful,
+        correctCategory: correctCategory || (result?.category ?? ""),
+        correctedKeywords,
+      });
+      setFeedbackSubmitted(true);
+      toast.success("Thanks! Your feedback is training the model.");
+    } catch {
+      toast.error("Failed to submit feedback. Please try again.");
+    }
   };
 
   if (!result) return null;
@@ -322,11 +384,148 @@ export function ResultsPage() {
             </p>
           </motion.div>
 
+          {/* Feedback / Self-training section */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.4 }}
+            className="bg-card border border-primary/20 rounded-2xl p-6 shadow-card"
+            data-ocid="results.panel"
+          >
+            <div className="flex items-center gap-2 mb-1">
+              <Sparkles className="w-4 h-4 text-primary" />
+              <span className="text-xs font-semibold text-primary uppercase tracking-wider">
+                Help the model learn
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground mb-5">
+              Your corrections improve future analyses for your content.
+            </p>
+
+            {feedbackSubmitted ? (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="flex items-center gap-3 py-4 text-sm text-foreground"
+                data-ocid="results.success_state"
+              >
+                <div className="w-8 h-8 rounded-full bg-green-400/15 border border-green-400/30 flex items-center justify-center">
+                  <ThumbsUp className="w-4 h-4 text-green-400" />
+                </div>
+                <div>
+                  <p className="font-semibold">
+                    Feedback received — thank you!
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    The model will apply your corrections on the next analysis.
+                  </p>
+                </div>
+              </motion.div>
+            ) : (
+              <div className="space-y-5">
+                {/* Thumbs up / down */}
+                <div>
+                  <Label className="text-xs font-medium text-muted-foreground mb-2.5 block">
+                    Was this analysis helpful?
+                  </Label>
+                  <div className="flex gap-3">
+                    <Button
+                      variant={helpful === true ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setHelpful(true)}
+                      className="gap-2"
+                      data-ocid="results.toggle"
+                    >
+                      <ThumbsUp className="w-4 h-4" />
+                      Yes
+                    </Button>
+                    <Button
+                      variant={helpful === false ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setHelpful(false)}
+                      className="gap-2"
+                      data-ocid="results.toggle"
+                    >
+                      <ThumbsDown className="w-4 h-4" />
+                      Needs improvement
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Category correction */}
+                <div>
+                  <Label className="text-xs font-medium text-muted-foreground mb-2.5 block">
+                    Correct category{" "}
+                    <span className="text-muted-foreground/60">
+                      (currently: {result.category})
+                    </span>
+                  </Label>
+                  <Select
+                    value={correctCategory || result.category}
+                    onValueChange={setCorrectCategory}
+                  >
+                    <SelectTrigger
+                      className="w-48 bg-secondary/40 border-border"
+                      data-ocid="results.select"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CATEGORIES.map((cat) => (
+                        <SelectItem key={cat} value={cat}>
+                          {cat}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Keyword corrections */}
+                <div>
+                  <Label
+                    htmlFor="corrected-keywords"
+                    className="text-xs font-medium text-muted-foreground mb-2.5 block"
+                  >
+                    Add corrected keywords{" "}
+                    <span className="text-muted-foreground/60">
+                      (comma-separated, optional)
+                    </span>
+                  </Label>
+                  <Input
+                    id="corrected-keywords"
+                    placeholder="e.g. machine learning, neural network, deep learning"
+                    value={correctedKeywordsRaw}
+                    onChange={(e) => setCorrectedKeywordsRaw(e.target.value)}
+                    className="bg-secondary/40 border-border max-w-md"
+                    data-ocid="results.input"
+                  />
+                </div>
+
+                <Button
+                  onClick={handleSubmitFeedback}
+                  disabled={submitFeedback.isPending || helpful === null}
+                  size="sm"
+                  className="gap-2"
+                  data-ocid="results.submit_button"
+                >
+                  {submitFeedback.isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Submitting...
+                    </>
+                  ) : (
+                    "Submit Feedback"
+                  )}
+                </Button>
+              </div>
+            )}
+          </motion.div>
+
           {history && history.length > 0 && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.4 }}
+              transition={{ duration: 0.4, delay: 0.45 }}
               className="bg-card border border-border rounded-2xl p-6 shadow-card"
               data-ocid="results.table"
             >

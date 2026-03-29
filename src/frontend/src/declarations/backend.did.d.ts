@@ -21,6 +21,17 @@ export interface AnalysisResult {
   'category' : string,
   'readTimeMinutes' : bigint,
 }
+export interface FeedbackEntry {
+  'correctCategory' : string,
+  'isHelpful' : boolean,
+  'analysisTimestamp' : bigint,
+  'correctedKeywords' : Array<string>,
+}
+export interface FeedbackStats {
+  'totalFeedback' : bigint,
+  'helpfulCount' : bigint,
+  'categoryCorrections' : Array<[string, bigint]>,
+}
 export interface UserProfile {
   'name' : string,
   'createdAt' : bigint,
@@ -37,8 +48,10 @@ export interface _SERVICE {
   'getAnalysisCount' : ActorMethod<[], bigint>,
   'getCallerUserProfile' : ActorMethod<[], [] | [UserProfile]>,
   'getCallerUserRole' : ActorMethod<[], UserRole>,
+  'getFeedbackStats' : ActorMethod<[], FeedbackStats>,
   'getHistory' : ActorMethod<[], Array<AnalysisResult>>,
   'getMostConfidentAnalysis' : ActorMethod<[], [] | [AnalysisResult]>,
+  'getMyFeedback' : ActorMethod<[], Array<FeedbackEntry>>,
   'getUserProfile' : ActorMethod<[Principal], [] | [UserProfile]>,
   'isCallerAdmin' : ActorMethod<[], boolean>,
   'saveCallerUserProfile' : ActorMethod<[UserProfile], undefined>,
@@ -52,7 +65,12 @@ export interface _SERVICE {
       string,
       string,
       bigint,
+      bigint,
     ],
+    undefined
+  >,
+  'submitFeedback' : ActorMethod<
+    [bigint, boolean, string, Array<string>],
     undefined
   >,
 }
